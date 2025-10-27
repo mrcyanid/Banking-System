@@ -1,0 +1,337 @@
+import json
+import os
+from datetime import datetime
+
+class Account:
+    def __init__(self, account_id, name, initial_balance=0.0):
+        self.id = account_id
+        self.name = name
+        self.balance = initial_balance
+        self.transactions = []
+        
+        # Add initial transaction for account creation
+        transaction_message = f"Account created with initial balance: ${initial_balance:.2f}"
+        self._add_transaction(transaction_message)
+    
+    def deposit(self, amount):
+        """Deposit money into the account"""
+        if amount <= 0:
+            print("Error: Deposit amount must be positive!")
+            return False
+        
+        self.balance += amount
+        transaction_message = f"Deposited: ${amount:.2f}"
+        self._add_transaction(transaction_message)
+        print(f"Successfully deposited ${amount:.2f}")
+        return True
+    
+    def withdraw(self, amount):
+        """Withdraw money from the account"""
+        if amount <= 0:
+            print("Error: Withdrawal amount must be positive!")
+            return False
+        
+        if amount > self.balance:
+            print("Error: Insufficient funds!")
+            return False
+        
+        self.balance -= amount
+        transaction_message = f"Withdrew: ${amount:.2f}"
+        self._add_transaction(transaction_message)
+        print(f"Successfully withdrew ${amount:.2f}")
+        return True
+    
+    def get_balance(self):
+        """Get the current account balance"""
+        return self.balance
+    
+    def get_history(self):
+        """Get the complete transaction history"""
+        return self.transactions
+    
+    def _add_transaction(self, description):
+        """Add a transaction to history with timestamp"""
+        current_time = datetime.now()
+        time_string = current_time.strftime("%Y-%m-%d %H:%M:%S")
+        transaction_record = f"[{time_string}] {description} | Balance: ${self.balance:.2f}"
+        self.transactions.append(transaction_record)
+    
+    def to_dict(self):
+        """Convert account data to dictionary for saving to file"""
+        account_data = {
+            'id': self.id,
+            'name': self.name,
+            'balance': self.balance,
+            'transactions': self.transactions
+        }
+        return account_data
+    
+    @classmethod
+    def from_dict(cls, data):
+        """Create account object from dictionary data"""
+        account_id = data['id']
+        account_name = data['name']
+        account_balance = data['balance']
+        
+        account = cls(account_id, account_name, account_balance)
+        account.transactions = data.get('transactions', [])
+        return account
+    
+    def display_info(self):
+        """Display account information in readable format"""
+        print(f"Account ID: {self.id}")
+        print(f"Account Holder: {self.name}")
+        print(f"Current Balance: ${self.balance:.2f}")
+        print(f"Total Transactions: {len(self.transactions)}")
+
+class Bank:
+    def __init__(self, filename="bank.json"):
+        self.accounts = []
+        self.filename = filename
+        self.load_from_file()
+    
+    def generate_account_id(self):
+        """Generate a unique account ID"""
+        if len(self.accounts) == 0:
+            return 1001
+        
+        highest_id = 0
+        for account in self.accounts:
+            if account.id > highest_id:
+                highest_id = account.id
+        
+        return highest_id + 1
+    
+    def create_account(self, name, initial_deposit=0.0):
+        """Create a new bank account"""
+        if initial_deposit < 0:
+            print("Error: Initial deposit cannot be negative!")
+            return None
+        
+        new_account_id = self.generate_account_id()
+        new_account = Account(new_account_id, name, initial_deposit)
+        self.accounts.append(new_account)
+        self.save_to_file()
+        
+        print(f"Account created successfully!")
+        print(f"Account ID: {new_account_id}")
+        print(f"Account Holder: {name}")
+        print(f"Initial Balance: ${initial_deposit:.2f}")
+        
+        return new_account_id
+    
+    def find_account_by_id(self, account_id):
+        """Find an account by its ID"""
+        for account in self.accounts:
+            if account.id == account_id:
+                return account
+        return None
+    
+    def deposit_to_account(self, account_id, amount):
+        """Deposit money to a specific account"""
+        account = self.find_account_by_id(account_id)
+        if account is None:
+            print(f"Error: Account with ID {account_id} not found!")
+            return False
+        
+        success = account.deposit(amount)
+        if success:
+            self.save_to_file()
+        return success
+    
+    def withdraw_from_account(self, account_id, amount):
+        """Withdraw money from a specific account"""
+        account = self.find_account_by_id(account_id)
+        if account is None:
+            print(f"Error: Account with ID {account_id} not found!")
+            return False
+        
+        success = account.withdraw(amount)
+        if success:
+            self.save_to_file()
+        return success
+    
+    def show_account_details(self, account_id):
+        """Display detailed information about an account"""
+        account = self.find_account_by_id(account_id)
+        if account is None:
+            print(f"Error: Account with ID {account_id} not found!")
+            return
+        
+        print("\n" + "="*50)
+        account.display_info()
+        print("="*50)
+    
+    def show_transaction_history(self, account_id):
+        """Display transaction history for an account"""
+        account = self.find_account_by_id(account_id)
+        if account is None:
+            print(f"Error: Account with ID {account_id} not found!")
+            return
+        
+        transactions = account.get_history()
+        
+        print(f"\nTransaction History for Account {account_id}:")
+        print("-" * 60)
+        if len(transactions) == 0:
+            print("No transactions found.")
+        else:
+            for i, transaction in enumerate(transactions, 1):
+                print(f"{i}. {transaction}")
+        print("-" * 60)
+    
+    def list_all_accounts(self):
+        """Display all accounts in the bank"""
+        if len(self.accounts) == 0:
+            print("No accounts found in the bank.")
+            return
+        
+        print("\nAll Bank Accounts:")
+        print("-" * 60)
+        for account in self.accounts:
+            print(f"ID: {account.id} | Name: {account.name:20} | Balance: ${account.balance:10.2f}")
+        print("-" * 60)
+        print(f"Total Accounts: {len(self.accounts)}")
+    
+    def save_to_file(self):
+        """Save all account data to JSON file"""
+        try:
+            bank_data = {
+                'accounts': [account.to_dict() for account in self.accounts]
+            }
+            
+            with open(self.filename, 'w') as file:
+                json.dump(bank_data, file, indent=4)
+            
+            return True
+        except Exception as error:
+            print(f"Error saving data to file: {error}")
+            return False
+    
+    def load_from_file(self):
+        """Load account data from JSON file"""
+        try:
+            if not os.path.exists(self.filename):
+                print("No existing data file found. Starting with empty bank.")
+                return True
+            
+            with open(self.filename, 'r') as file:
+                bank_data = json.load(file)
+            
+            self.accounts = []
+            for account_data in bank_data.get('accounts', []):
+                account = Account.from_dict(account_data)
+                self.accounts.append(account)
+            
+            print(f"Loaded {len(self.accounts)} accounts from file.")
+            return True
+        except Exception as error:
+            print(f"Error loading data from file: {error}")
+            return False
+        
+class BankLiteApp:
+    def __init__(self):
+        self.bank = Bank()
+    
+    def display_menu(self):
+        """Display the main menu"""
+        print("\n" + "="*50)
+        print("           BANKLITE - Banking System")
+        print("="*50)
+        print("1. Create New Account")
+        print("2. Deposit Money")
+        print("3. Withdraw Money")
+        print("4. Check Account Balance")
+        print("5. View Transaction History")
+        print("6. View All Accounts")
+        print("7. Exit")
+        print("="*50)
+    
+    def get_positive_float_input(self, prompt):
+        """Get a positive float number from user"""
+        while True:
+            try:
+                value = float(input(prompt))
+                if value < 0:
+                    print("Error: Please enter a positive number!")
+                    continue
+                return value
+            except ValueError:
+                print("Error: Please enter a valid number!")
+    
+    def get_account_id_input(self):
+        """Get account ID from user"""
+        while True:
+            try:
+                account_id = int(input("Enter Account ID: "))
+                return account_id
+            except ValueError:
+                print("Error: Please enter a valid account ID (numbers only)!")
+    
+    def run(self):
+        """Main application loop"""
+        print("Welcome to BankLite Banking System!")
+        
+        while True:
+            self.display_menu()
+            choice = input("Enter your choice (1-7): ").strip()
+            
+            if choice == '1':
+                self.create_account_flow()
+            elif choice == '2':
+                self.deposit_flow()
+            elif choice == '3':
+                self.withdraw_flow()
+            elif choice == '4':
+                self.check_balance_flow()
+            elif choice == '5':
+                self.view_history_flow()
+            elif choice == '6':
+                self.bank.list_all_accounts()
+            elif choice == '7':
+                print("Thank you for using BankLite! Goodbye!")
+                break
+            else:
+                print("Invalid choice! Please enter a number between 1-7.")
+    
+    def create_account_flow(self):
+        """Handle account creation flow"""
+        print("\n--- Create New Account ---")
+        name = input("Enter account holder name: ").strip()
+        if not name:
+            print("Error: Name cannot be empty!")
+            return
+        
+        initial_deposit = self.get_positive_float_input("Enter initial deposit amount: $")
+        self.bank.create_account(name, initial_deposit)
+    
+    def deposit_flow(self):
+        """Handle deposit flow"""
+        print("\n--- Deposit Money ---")
+        account_id = self.get_account_id_input()
+        amount = self.get_positive_float_input("Enter deposit amount: $")
+        self.bank.deposit_to_account(account_id, amount)
+    
+    def withdraw_flow(self):
+        """Handle withdrawal flow"""
+        print("\n--- Withdraw Money ---")
+        account_id = self.get_account_id_input()
+        amount = self.get_positive_float_input("Enter withdrawal amount: $")
+        self.bank.withdraw_from_account(account_id, amount)
+    
+    def check_balance_flow(self):
+        """Handle balance check flow"""
+        print("\n--- Check Account Balance ---")
+        account_id = self.get_account_id_input()
+        self.bank.show_account_details(account_id)
+    
+    def view_history_flow(self):
+        """Handle transaction history flow"""
+        print("\n--- View Transaction History ---")
+        account_id = self.get_account_id_input()
+        self.bank.show_transaction_history(account_id)
+
+# Run the application
+if __name__ == "__main__":
+    app = BankLiteApp()
+    app.run() 
